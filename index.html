@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<meta name=viewport content='width=device-width,initial-scale=1'>
+<title>电脑开关机</title>
+<style>
+body{margin:0;background:#0b1017;color:#e8eef7;font-family:-apple-system,'PingFang SC',sans-serif;padding:16px 13px 34px;font-size:15px}
+.w{max-width:430px;margin:0 auto}
+h2{font-size:17px;font-weight:600;margin:6px 0 13px}
+.c{background:#161f2b;border:1px solid #22303f;border-radius:13px;padding:13px;margin-bottom:11px}
+.s{display:flex;align-items:center;gap:9px}
+.d{width:9px;height:9px;border-radius:50%;background:#55637a;flex:none}
+.d.on{background:#28d17c}.d.off{background:#e05a5a}
+.a{font-size:11px;color:#8fa3bd;margin-top:8px;word-break:break-all;font-family:monospace}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{border:0;border-radius:11px;padding:15px 5px;font-size:15px;font-weight:600;color:#fff;font-family:inherit;width:100%}
+.wake{background:#12885a;grid-column:span 2;font-size:16px}
+.sht{background:#b03e3e}.rst{background:#3f63b8}.slp{background:#6b4fa8}.lck{background:#4a5769}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #2b3a4b;background:#0d141c;color:#e8eef7;font-size:15px;font-family:inherit}
+.bt{background:#2f6fc4;margin-top:10px;padding:13px;font-size:15px}
+.log{font-size:11px;color:#7d8fa6;font-family:monospace;line-height:1.7;max-height:110px;overflow:auto;white-space:pre-wrap}
+.err{color:#ff9c9c;font-size:12px;margin-top:8px;min-height:15px}
+.tip{font-size:11px;color:#66788f;line-height:1.7;margin-top:6px}
+.h{display:none}
+</style>
+<div class=w>
+<div id=gate>
+<h2>电脑开关机</h2>
+<div class=c>
+<input id=pin type=password placeholder=访问口令 autocomplete=current-password>
+<div id=gErr class=err></div>
+<button class=bt onclick=unlock()>进入</button>
+<div class=tip>口令只存在本机浏览器，不上传服务器，也不在页面代码里。</div>
+</div>
+</div>
+<div id=panel class=h>
+<h2>卧室电脑</h2>
+<div class=c><div class=s><span id=dot class=d></span><span id=stxt>获取状态中…</span></div><div id=addr class=a></div></div>
+<div class=c><div class=g>
+<button class=wake onclick="act('wake')">开 机</button>
+<button class=sht onclick="act('shutdown')">关机</button>
+<button class=rst onclick="act('restart')">重启</button>
+<button class=slp onclick="act('sleep')">休眠</button>
+<button class=lck onclick="act('lock')">锁屏</button>
+</div></div>
+<div class=c><div class=log id=log></div></div>
+<div class=tip>关机状态下也能开机。指令经家里的平板中转，平板保持在线即可。</div>
+</div>
+</div>
+<script>
+var K1='bx_wol_pwd_v3',K2='bx_wol_addr',TOPIC='',BASE='',pwd='',lastId='';
+function $(i){return document.getElementById(i)}
+function dvt(p){var a=5381,b=52711;
+ for(var i=0;i<p.length;i++){var c=p.charCodeAt(i);a=((a*33)^c)>>>0;b=((b*65599)+c)>>>0}
+ var s='';[a,b].forEach(function(v){s+=v.toString(36)});
+ return ('bx'+s.replace(/[^a-z0-9]/g,'')).slice(0,22)}
+function setPin(p){pwd=p;TOPIC=dvt(p);BASE='https://ntfy.sh/'+TOPIC}
+function put(t){var e=$('log');if(!e)return;var d=new Date();
+ e.textContent=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)+' '+t+'\n'+e.textContent}
+function conn(on,t,a){$('dot').className='d '+(on?'on':'off');$('stxt').textContent=t;$('addr').textContent=a?('地址 '+a):'地址 未知'}
+function unlock(){var v=($('pin').value||'').trim();if(!v){$('gErr').textContent='请输入口令';return}
+ $('gErr').textContent='';try{localStorage.setItem(K1,v)}catch(e){}
+ setPin(v);enter()}
+function enter(){$('gate').classList.add('h');$('panel').classList.remove('h');put('已进入后台');pull();setInterval(pull,20000)}
+function pull(){var s=lastId?('&since='+encodeURIComponent(lastId)):'&since=1h';
+ fetch(BASE+'/json?poll=1'+s+'&limit=30',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
+  var L=(t||'').split('\n'),n=null,i,o;
+  for(i=0;i<L.length;i++){var q=L[i].trim();if(!q)continue;
+   try{o=JSON.parse(q);if(o.event==='message'&&o.message)n=o}catch(e){}}
+  if(!n){if(!localStorage.getItem(K2))conn(false,'平板未上报（可能离线）','');return}
+  lastId=n.id||'';var p=String(n.message).split('|').map(function(x){return x.trim()});
+  var A=p[1]||'',V=p[2]||'',ok=V.indexOf('ok')>=0;
+  if(A&&A.length>6){try{localStorage.setItem(K2,A)}catch(e){}}
+  conn(ok,ok?'平板在线 · 服务正常':'平板在线 · 服务异常',A)
+ }).catch(function(e){var a='';try{a=localStorage.getItem(K2)||''}catch(x){}
+  conn(false,'中转暂时连不上，可直接点动作',a);put('读取失败 '+(e&&e.message?e.message:e))})}
+function act(c){var N={wake:'开机',shutdown:'关机',restart:'重启',sleep:'休眠',lock:'锁屏'},nm=N[c]||c,a='';
+ try{a=localStorage.getItem(K2)||''}catch(e){}
+ if(a&&a.length>6){put('直连下发 '+nm);
+  location.href='http://['+a+']:8088/go?pin='+encodeURIComponent(pwd)+'&do='+c;return}
+ put('中转下发 '+nm);
+ fetch(BASE,{method:'POST',body:c,headers:{'Content-Type':'text/plain'}})
+ .then(function(r){put(r.ok?'指令已送达 '+nm:'中转拒绝 '+r.status)})
+ .catch(function(e){put('下发失败 '+(e&&e.message?e.message:e))})}
+(function(){var s='';try{s=localStorage.getItem(K1)||''}catch(e){}
+ if(s){setPin(s);enter()}else{setTimeout(function(){if($('pin'))$('pin').focus()},300)}})();
+</script>
